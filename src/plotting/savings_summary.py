@@ -9,7 +9,7 @@ import numpy as np
 from _helpers.constants import MONTHS
 from _helpers.formatting import format_amount
 from database import fetch_expense_totals, fetch_income_totals
-from ui.colors import CHART_BASELINE_COLOR, HOME_ACCENT, NEGATIVE_COLOR, POSITIVE_COLOR
+from ui.colors import CHART_BASELINE_COLOR, CHART_SECONDARY_INK, HOME_ACCENT, NEGATIVE_COLOR, POSITIVE_COLOR
 
 from ._common import PIE_WEDGE_PROPS, current_db_location, show_chart_popup, show_empty_popup
 
@@ -25,11 +25,20 @@ def show_savings_summary(page: ft.Page) -> None:
     # get data
     months = np.array([i + 1 for i in range(12)], dtype=np.uint8)
     net_savings = fetch_income_totals(location) - fetch_expense_totals(location)
+    # whether the year saves on balance: above the zero baseline means net positive
+    average = net_savings.mean()
 
     # plot
     fig = plt.figure()
 
     plt.axhline(0, color=CHART_BASELINE_COLOR, linewidth=1)
+    plt.axhline(
+        average,
+        linestyle=":",
+        color=CHART_SECONDARY_INK,
+        linewidth=1.5,
+        label=f"{location.year} average: € {'+' if average > 0 else ''}{format_amount(average, decimals=0)} / month",
+    )
     plt.fill_between(months, net_savings, 0, where=net_savings >= 0, color=POSITIVE_COLOR, alpha=0.3, interpolate=True)
     plt.fill_between(months, net_savings, 0, where=net_savings <= 0, color=NEGATIVE_COLOR, alpha=0.3, interpolate=True)
     plt.plot(months, net_savings, marker="o", color=HOME_ACCENT, linewidth=2, markersize=6)
@@ -41,6 +50,7 @@ def show_savings_summary(page: ft.Page) -> None:
 
     plt.title(f"Savings Summary {location.year}")
     plt.ylabel("Net Savings (€)")
+    plt.legend()
 
     fig.tight_layout()
 

@@ -62,20 +62,32 @@ def home_view(page: ft.Page) -> ft.Control:
     savings_rate *= 100
     savings_rate = np.clip(savings_rate, 0, None)
 
+    # the yearly rate is the share of the year's income saved, not a sum or mean of the monthly rates
+    total_income, total_expenses, total_net_savings = income.sum(), expenses.sum(), net_savings.sum()
+    total_savings_rate = max(total_net_savings / total_income * 100, 0) if total_income != 0 else 0.0
+
     logger.debug(f"Income per month:\n{income}")
     logger.debug(f"Expenses per month:\n{expenses}")
     logger.debug(f"Net savings per month:\n{net_savings}")
     logger.debug(f"Savings rate per month:\n{savings_rate}")
 
     def build_savings_columns() -> list[DataColumn2]:
-        """Builds a blank label column followed by one numeric column per month."""
-        return [DataColumn2(label=ft.Text(""), fixed_width=170)] + [
-            DataColumn2(label=ft.Text(month), numeric=True) for month in MONTHS
-        ]
+        """Builds a blank label column, one numeric column per month, then the yearly total."""
+        return (
+            [DataColumn2(label=ft.Text(""), fixed_width=170)]
+            + [DataColumn2(label=ft.Text(month), numeric=True) for month in MONTHS]
+            + [DataColumn2(label=ft.Text("Total"), numeric=True)]
+        )
 
-    def build_savings_row(label: str, values: np.ndarray, formatter: Callable[[float], str]) -> ft.DataRow:
-        """Builds a `:class:DataRow` with a label cell followed by one formatted cell per month."""
-        return ft.DataRow(cells=[ft.DataCell(ft.Text(label))] + [ft.DataCell(ft.Text(formatter(v))) for v in values])
+    def build_savings_row(
+        label: str, values: np.ndarray, total: float, formatter: Callable[[float], str]
+    ) -> ft.DataRow:
+        """Builds a `:class:DataRow` with a label, one formatted cell per month, then the bold yearly total."""
+        return ft.DataRow(
+            cells=[ft.DataCell(ft.Text(label))]
+            + [ft.DataCell(ft.Text(formatter(v))) for v in values]
+            + [ft.DataCell(ft.Text(formatter(total), weight=ft.FontWeight.BOLD))]
+        )
 
     def build_net_worth_columns() -> list[DataColumn2]:
         """Builds a blank label column, the previous year, then one numeric column per month."""
@@ -107,10 +119,10 @@ def home_view(page: ft.Page) -> ft.Control:
 
     savings_columns = build_savings_columns()
     savings_rows = [
-        build_savings_row("Income (€)", income, format_eur),
-        build_savings_row("Expenses (€)", expenses, format_eur),
-        build_savings_row("Net Savings (€)", net_savings, format_eur),
-        build_savings_row("Savings Rate (%)", savings_rate, lambda v: f"{v:.1f}"),
+        build_savings_row("Income (€)", income, total_income, format_eur),
+        build_savings_row("Expenses (€)", expenses, total_expenses, format_eur),
+        build_savings_row("Net Savings (€)", net_savings, total_net_savings, format_eur),
+        build_savings_row("Savings Rate (%)", savings_rate, total_savings_rate, lambda v: f"{v:.1f}"),
     ]
     savings_table = build_styled_data_table(savings_columns, savings_rows, HOME_ACCENT)
     card_note = _build_card_note(location, format_eur)
