@@ -189,20 +189,70 @@ def build_styled_data_table(
     return DataTable2(columns=columns, rows=rows, **styling)  # type: ignore
 
 
-def build_title_header() -> ft.Control:
+def apply_theme(page: ft.Page, dark: bool) -> None:
+    """Switches the app's theme mode and remembers it across launches.
+
+    Args:
+        page (ft.Page): The page object.
+        dark (bool): Whether to use the dark theme.
+    """
+    page.theme_mode = ft.ThemeMode.DARK if dark else ft.ThemeMode.LIGHT
+    db.set_theme_preference("dark" if dark else "light")
+    page.update()
+
+
+def _theme_toggle_icon(page: ft.Page) -> ft.IconData:
+    """Returns the icon of the mode the toggle switches *to*: a moon while light, a sun while dark."""
+    return ft.Icons.LIGHT_MODE if page.theme_mode == ft.ThemeMode.DARK else ft.Icons.DARK_MODE
+
+
+def build_theme_toggle(page: ft.Page) -> ft.IconButton:
+    """Builds the light/dark toggle shown in the title bar; flip it from elsewhere with `toggle_theme`."""
+    button = ft.IconButton(_theme_toggle_icon(page), tooltip="Switch light/dark theme")
+    button.on_click = lambda _: toggle_theme(page, button)
+    return button
+
+
+def toggle_theme(page: ft.Page, button: ft.IconButton) -> None:
+    """Flips the theme mode, persists it, and updates `button` (built by `build_theme_toggle`) to match."""
+    dark = page.theme_mode != ft.ThemeMode.DARK
+    button.icon = ft.Icons.LIGHT_MODE if dark else ft.Icons.DARK_MODE
+    apply_theme(page, dark)
+
+
+def build_title_header(theme_toggle: ft.Control) -> ft.Control:
     """Builds the compact app-title bar shared by the lock screen and the welcome page.
 
+    Args:
+        theme_toggle (ft.Control): The light/dark toggle (see `build_theme_toggle`), shown at the right end.
+
     Returns:
-        ft.Control: The title, byline and a divider, left-aligned, to sit at the top of a column.
+        ft.Control: The title and byline on the left, the toggle on the right, and a divider below,
+            to sit at the top of a column.
     """
     return ft.Column(
         controls=[
-            page_title("FINANCIAL TRACKER"),
-            caption("by Luca Marchetti", color=None),
+            ft.Row(
+                controls=[
+                    ft.Column([page_title("FINANCIAL TRACKER"), caption("by Luca Marchetti", color=None)], spacing=0),
+                    theme_toggle,
+                ],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            ),
             ft.Divider(),
         ],
         spacing=0,
     )
+
+
+def has_open_dialog(page: ft.Page) -> bool:
+    """Whether any dialog is currently open on the page.
+
+    Flet has no public way to ask this, so it reads `page._dialogs`, the stack `show_dialog` and
+    `pop_dialog` manage. If a Flet upgrade renames it, this fails loudly with `AttributeError`.
+    """
+    return any(dialog.open for dialog in page._dialogs.controls)
 
 
 def show_confirm_dialog(

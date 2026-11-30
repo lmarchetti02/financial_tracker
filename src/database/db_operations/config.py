@@ -122,6 +122,11 @@ def initialize_config_db() -> None:
         cursor = connection.cursor()
 
         cursor.execute("CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        # NOCASE: the data folder is case-insensitive, so `personal` and `Personal` are one profile
+        cursor.execute(
+            "CREATE TABLE IF NOT EXISTS profile_appearance "
+            "(profile TEXT PRIMARY KEY COLLATE NOCASE, color TEXT, icon TEXT)"
+        )
 
         for kind, table in _LOOKUP_TABLE.items():
             cursor.execute(
@@ -325,6 +330,83 @@ def set_theme_preference(mode: str) -> None:
 
     with sq.connect(get_config_db_path()) as connection:
         connection.execute("INSERT OR REPLACE INTO preferences (key, value) VALUES ('theme', ?)", (mode,))
+
+
+@dataclass(frozen=True)
+class ProfileAppearance:
+    """How a profile's mark looks on the welcome page and in the side navigation.
+
+    Both values are opaque keys the UI maps to a color/icon; `None` means automatic.
+
+    Attributes:
+        color (str | None): The chosen color's key, or `None` for the automatic one.
+        icon (str | None): The chosen icon's key, or `None` to show the profile's first letter.
+    """
+
+    color: str | None
+    icon: str | None
+
+
+def fetch_profile_appearances() -> dict[str, ProfileAppearance]:
+    """Fetches every customized profile's appearance, keyed by the profile's casefolded name.
+
+    Returns:
+        dict[str, `:class:ProfileAppearance`]: One entry per profile with a chosen color or icon.
+            Look a profile up by `profile.casefold()`, since profiles match ignoring case.
+    """
+    logger.info("Called 'fetch_profile_appearances'")
+
+    with sq.connect(get_config_db_path()) as connection:
+        rows = connection.execute("SELECT profile, color, icon FROM profile_appearance").fetchall()
+
+    return {profile.casefold(): ProfileAppearance(color=color, icon=icon) for profile, color, icon in rows}
+
+
+def set_profile_appearance(profile: str, color: str | None, icon: str | None) -> None:
+    """Persists a profile's chosen color and icon; with both `None`, forgets them instead.
+
+    Args:
+        profile (str): The profile (matched ignoring case).
+        color (str | None): The color's key, or `None` for the automatic one.
+        icon (str | None): The icon's key, or `None` for the first letter.
+    """
+    logger.info("Called 'set_profile_appearance'")
+
+    if color is None and icon is None:
+        delete_profile_appearance(profile)
+        return
+
+    with sq.connect(get_config_db_path()) as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO profile_appearance (profile, color, icon) VALUES (?, ?, ?)", (profile, color, icon)
+        )
+
+    logger.debug(f"Profile '{profile}' now has color {color!r} and icon {icon!r}.")
+
+
+def rename_profile_appearance(old: str, new: str) -> None:
+    """Moves a profile's appearance to its new name; a no-op if it has none.
+
+    Args:
+        old (str): The profile's current name (matched ignoring case).
+        new (str): The profile's new name.
+    """
+    logger.info("Called 'rename_profile_appearance'")
+
+    with sq.connect(get_config_db_path()) as connection:
+        connection.execute("UPDATE profile_appearance SET profile = ? WHERE profile = ?", (new, old))
+
+
+def delete_profile_appearance(profile: str) -> None:
+    """Forgets a profile's appearance; a no-op if it has none.
+
+    Args:
+        profile (str): The profile (matched ignoring case).
+    """
+    logger.info("Called 'delete_profile_appearance'")
+
+    with sq.connect(get_config_db_path()) as connection:
+        connection.execute("DELETE FROM profile_appearance WHERE profile = ?", (profile,))
 
 
 def get_last_selection() -> tuple[int, str] | None:

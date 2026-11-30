@@ -7,7 +7,7 @@ import flet as ft
 
 import database as db
 
-from ..common import current_db_location, show_alert
+from ..common import apply_theme, current_db_location, show_alert
 from ..data_management import back_up_all_data, show_data_folder
 from ..inbox import review_inbox, sync_lookups_for_phone
 from .components import panel_title, setting_row, settings_card
@@ -188,10 +188,7 @@ class SettingsView(ft.Row):
         """Toggles and persists the app's theme mode."""
         logger.info("Called '_handle_theme_change'")
 
-        mode = ft.ThemeMode.DARK if e.control.value else ft.ThemeMode.LIGHT
-        self._page.theme_mode = mode
-        db.set_theme_preference("dark" if mode == ft.ThemeMode.DARK else "light")
-        self._page.update()
+        apply_theme(self._page, bool(e.control.value))
 
     async def _handle_back_up(self, _: ft.Event) -> None:
         """Zips the whole data folder wherever the user picks (`async`, as the save dialog is)."""

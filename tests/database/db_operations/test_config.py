@@ -7,12 +7,15 @@ import pytest
 from database.data_structures.expense import Expense
 from database.db_operations.config import (
     LookupKind,
+    ProfileAppearance,
     add_lookup_option,
     clear_app_password,
     delete_lookup_option,
+    delete_profile_appearance,
     fetch_categories,
     fetch_kinds,
     fetch_lookup_options,
+    fetch_profile_appearances,
     fetch_sources,
     get_config_db_path,
     get_last_selection,
@@ -21,8 +24,10 @@ from database.db_operations.config import (
     is_lookup_option_in_use,
     is_password_set,
     rename_lookup_option,
+    rename_profile_appearance,
     set_app_password,
     set_last_selection,
+    set_profile_appearance,
     set_theme_preference,
     verify_app_password,
 )
@@ -345,6 +350,106 @@ class TestLastSelection:
         set_last_selection(YEAR + 1, "Personal")
 
         assert get_last_selection() == (YEAR + 1, "Personal")
+
+
+class TestFetchProfileAppearances:
+    """Tests for `fetch_profile_appearances`."""
+
+    def test_is_empty_by_default(self) -> None:
+        """No profile has a chosen icon or color until one is saved."""
+        initialize_config_db()
+
+        assert fetch_profile_appearances() == {}
+
+    def test_keys_by_the_casefolded_profile(self) -> None:
+        """Profiles match ignoring case, so callers look them up casefolded."""
+        initialize_config_db()
+        set_profile_appearance("Personal", "blue", None)
+
+        assert fetch_profile_appearances() == {"personal": ProfileAppearance(color="blue", icon=None)}
+
+
+class TestSetProfileAppearance:
+    """Tests for `set_profile_appearance`."""
+
+    def test_round_trips_the_color_and_icon(self) -> None:
+        """A saved appearance is read back as-is."""
+        initialize_config_db()
+
+        set_profile_appearance("Shared", "orange", "home")
+
+        assert fetch_profile_appearances()["shared"] == ProfileAppearance(color="orange", icon="home")
+
+    def test_overwrites_a_previous_choice(self) -> None:
+        """Saving again replaces the previous appearance."""
+        initialize_config_db()
+
+        set_profile_appearance("Shared", "orange", "home")
+        set_profile_appearance("Shared", None, "work")
+
+        assert fetch_profile_appearances()["shared"] == ProfileAppearance(color=None, icon="work")
+
+    def test_matches_the_profile_ignoring_case(self) -> None:
+        """`personal` and `Personal` are the same profile on disk, so they share one appearance."""
+        initialize_config_db()
+
+        set_profile_appearance("Personal", "blue", None)
+        set_profile_appearance("personal", "red", None)
+
+        assert fetch_profile_appearances() == {"personal": ProfileAppearance(color="red", icon=None)}
+
+    def test_forgets_the_profile_when_both_are_automatic(self) -> None:
+        """Going back to the automatic color and the first letter leaves nothing stored."""
+        initialize_config_db()
+        set_profile_appearance("Shared", "orange", "home")
+
+        set_profile_appearance("Shared", None, None)
+
+        assert fetch_profile_appearances() == {}
+
+
+class TestRenameProfileAppearance:
+    """Tests for `rename_profile_appearance`."""
+
+    def test_moves_the_appearance_to_the_new_name(self) -> None:
+        """After a rename, the appearance is found under the new name only."""
+        initialize_config_db()
+        set_profile_appearance("Shared", "orange", "home")
+
+        rename_profile_appearance("Shared", "Family")
+
+        assert fetch_profile_appearances() == {"family": ProfileAppearance(color="orange", icon="home")}
+
+    def test_allows_changing_only_the_case(self) -> None:
+        """A case-only rename keeps the appearance."""
+        initialize_config_db()
+        set_profile_appearance("shared", "orange", None)
+
+        rename_profile_appearance("shared", "Shared")
+
+        assert fetch_profile_appearances() == {"shared": ProfileAppearance(color="orange", icon=None)}
+
+    def test_does_nothing_for_a_profile_without_one(self) -> None:
+        """Renaming a profile that kept the automatic look stores nothing."""
+        initialize_config_db()
+
+        rename_profile_appearance("Shared", "Family")
+
+        assert fetch_profile_appearances() == {}
+
+
+class TestDeleteProfileAppearance:
+    """Tests for `delete_profile_appearance`."""
+
+    def test_forgets_only_that_profile(self) -> None:
+        """The other profiles keep their appearance."""
+        initialize_config_db()
+        set_profile_appearance("Shared", "orange", None)
+        set_profile_appearance("Personal", "blue", None)
+
+        delete_profile_appearance("SHARED")
+
+        assert fetch_profile_appearances() == {"personal": ProfileAppearance(color="blue", icon=None)}
 
 
 class TestIsPasswordSet:

@@ -10,15 +10,17 @@ import database as db
 from _helpers.constants import DEFAULT_PROFILE_NAME
 from _helpers.formatting import parse_year, validate_profile_name
 
-from .common import build_title_header
+from .common import build_theme_toggle, build_title_header, has_open_dialog, toggle_theme
 from .data_management import (
     back_up_all_data,
     build_profile_menu,
+    confirm_delete_year,
     show_archived_dialog,
     show_data_folder,
     with_year_context_menu,
 )
-from .typography import caption, subheading
+from .profile_mark import Appearances, profile_mark
+from .typography import caption, section_title, subheading
 
 logger = getLogger("financial_tracker")
 
@@ -26,8 +28,11 @@ logger = getLogger("financial_tracker")
 # character so it can't collide with a real profile name
 NEW_PROFILE_KEY = "\x00new-profile"
 
-# width of the profile-name column in front of each row of year buttons
-PROFILE_LABEL_WIDTH = 160
+# width of the profile mark + name column in front of each row of year buttons
+PROFILE_LABEL_WIDTH = 200
+
+# radius of the profile marks in the create dialog's profile picker
+PICKER_MARK_RADIUS = 12
 
 type StartCallback = Callable[[int, str], None]
 
@@ -37,7 +42,8 @@ def welcome_page(page: ft.Page, on_start_callback: StartCallback) -> None:
 
     Offers a one-click "Continue" with the last-used year/profile, a suggestion to start the new
     calendar year, one row of year buttons per existing profile, and a dialog to create a new
-    year/profile.
+    year/profile. With no data at all, it explains years and profiles and offers to start right away.
+    While it's shown, Cmd+N, Cmd+Shift+D, Cmd+B and Delete (on a focused year) are shortcuts.
 
     Args:
         page (ft.Page): The flet `Page` object.
@@ -49,6 +55,8 @@ def welcome_page(page: ft.Page, on_start_callback: StartCallback) -> None:
     def start(year: int, profile: str) -> None:
         """Wipes the welcome page and starts the app with `year`/`profile`."""
         logger.debug(f"Year {year}, profile '{profile}' has been selected")
+        # the shortcuts belong to this page only
+        page.on_keyboard_event = None
         page.controls.clear()
         page.update()
         on_start_callback(year, profile)
@@ -62,15 +70,40 @@ def welcome_page(page: ft.Page, on_start_callback: StartCallback) -> None:
         """Zips the whole data folder wherever the user picks."""
         await back_up_all_data(page)
 
+    def track_focus(location: db.DbLocation | None) -> None:
+        """Remembers which year button has the keyboard focus, for the Delete shortcut."""
+        focused["location"] = location
+
+    async def handle_key(e: ft.KeyboardEvent) -> None:
+        """Runs the page's keyboard shortcuts, unless a dialog is open (its fields take the keys)."""
+        if has_open_dialog(page):
+            return
+
+        key = e.key.upper()
+        if e.meta and not e.shift and key == "N":
+            open_create_dialog(None)
+        # not Cmd+Shift+L: macOS's "Search With Google" service takes it before the app sees it
+        elif e.meta and e.shift and key == "D":
+            toggle_theme(page, theme_toggle)
+        elif e.meta and not e.shift and key == "B":
+            await back_up_all_data(page)
+        elif key in ("DELETE", "BACKSPACE") and focused["location"] is not None:
+            confirm_delete_year(page, focused["location"], rerender)
+
     pairs = db.list_year_profile_pairs()
     years_by_profile = _group_years_by_profile(pairs)
     last_profile, continue_pair = _resolve_last_selection(pairs)
     current_year = datetime.today().year
+    appearances = db.fetch_profile_appearances()
+    theme_toggle = build_theme_toggle(page)
+    focused: dict[str, db.DbLocation | None] = {"location": None}
 
     # profile rows: the last-used profile first, the rest alphabetically
     profiles = sorted(years_by_profile, key=lambda profile: (profile != last_profile, profile))
     profile_rows = [
-        _build_profile_row(page, profile, years_by_profile[profile], continue_pair, start, rerender)
+        _build_profile_row(
+            page, profile, years_by_profile[profile], appearances, continue_pair, start, rerender, track_focus
+        )
         for profile in profiles
     ]
 
@@ -101,25 +134,20 @@ def welcome_page(page: ft.Page, on_start_callback: StartCallback) -> None:
             )
         )
 
-    def open_create_dialog(_: ft.Event) -> None:
+    def open_create_dialog(_: ft.Event | None) -> None:
         """Opens the dialog to create (or open) any year/profile."""
-        _show_create_dialog(page, start, sorted(years_by_profile), last_profile)
-
-    # with no data at all, creating is the only thing to do, so it becomes the main button
-    create_button = (
-        ft.FilledButton("New year / profile", icon=ft.Icons.ADD, autofocus=True, on_click=open_create_dialog)
-        if not pairs
-        else ft.TextButton("New year / profile", icon=ft.Icons.ADD, on_click=open_create_dialog)
-    )
+        _show_create_dialog(page, start, sorted(years_by_profile), last_profile, appearances)
 
     body_controls: list[ft.Control] = []
+    if not pairs:
+        body_controls.append(_build_first_run(current_year, start, open_create_dialog))
     if actions:
         body_controls.append(
             ft.Row(actions, alignment=ft.MainAxisAlignment.CENTER, vertical_alignment=ft.CrossAxisAlignment.START)
         )
     if profile_rows:
-        body_controls.append(ft.Column(profile_rows, tight=True, width=640))
-    body_controls.append(create_button)
+        body_controls.append(ft.Column(profile_rows, tight=True, width=680))
+        body_controls.append(ft.TextButton("New year / profile", icon=ft.Icons.ADD, on_click=open_create_dialog))
 
     body = ft.Column(
         controls=body_controls,
@@ -145,15 +173,48 @@ def welcome_page(page: ft.Page, on_start_callback: StartCallback) -> None:
         ft.TextButton("Show data folder", icon=ft.Icons.FOLDER_OPEN, on_click=lambda _: show_data_folder()),
     ]
 
+    # set before `page.add`, whose update is what subscribes the page to key events
+    page.on_keyboard_event = handle_key
     page.add(
         ft.Column(
             controls=[
-                build_title_header(),
+                build_title_header(theme_toggle),
                 ft.Container(content=body, alignment=ft.Alignment.CENTER, expand=True),
                 ft.Row(footer_controls, alignment=ft.MainAxisAlignment.CENTER),
             ],
             expand=True,
         )
+    )
+
+
+def _build_first_run(
+    current_year: int, on_open: StartCallback, on_choose: Callable[[ft.Event], None]
+) -> ft.Control:
+    """Builds the first-run welcome: what years and profiles are, and a one-click start."""
+    return ft.Column(
+        controls=[
+            section_title("Welcome"),
+            ft.Text(
+                "A year holds one calendar year of expenses, income, transfers and account balances.",
+                text_align=ft.TextAlign.CENTER,
+            ),
+            ft.Text(
+                "A profile keeps separate sets of data apart, e.g. 'Personal' and 'Shared'. "
+                "You can add more years and profiles at any time.",
+                text_align=ft.TextAlign.CENTER,
+            ),
+            ft.Container(height=10),
+            ft.FilledButton(
+                f"Start {current_year} · {DEFAULT_PROFILE_NAME}",
+                icon=ft.Icons.PLAY_ARROW,
+                autofocus=True,
+                on_click=lambda _: on_open(current_year, DEFAULT_PROFILE_NAME),
+            ),
+            ft.TextButton("Choose year / profile…", on_click=on_choose),
+        ],
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        tight=True,
+        width=520,
     )
 
 
@@ -193,32 +254,48 @@ def _build_profile_row(
     page: ft.Page,
     profile: str,
     years: list[int],
+    appearances: Appearances,
     highlighted_pair: tuple[int, str] | None,
     on_open: StartCallback,
     on_changed: Callable[[], None],
+    on_focus_change: Callable[[db.DbLocation | None], None],
 ) -> ft.Control:
-    """Builds one profile's row: its name, a button per year that opens it, and its ⋮ menu.
+    """Builds one profile's row: its mark and name, a button per year that opens it, and its ⋮ menu.
 
     Right-clicking a year button offers to archive or delete that year; the ⋮ menu does the same
-    for the whole profile, plus renaming it. `on_changed` re-renders the page after either.
+    for the whole profile, plus renaming it and picking its icon and colour. `on_changed`
+    re-renders the page after any of these. `on_focus_change` is told which year has the focus.
     """
 
     def year_button(year: int) -> ft.Control:
         """Builds the button opening `year` of `profile`, highlighted if it's the last-used pair."""
+        location = db.DbLocation(year, profile)
         button_class = ft.FilledTonalButton if (year, profile) == highlighted_pair else ft.OutlinedButton
-        button = button_class(str(year), on_click=lambda _: on_open(year, profile))
-        return with_year_context_menu(page, button, db.DbLocation(year, profile), on_changed)
+        button = button_class(
+            str(year),
+            on_click=lambda _: on_open(year, profile),
+            on_focus=lambda _: on_focus_change(location),
+            on_blur=lambda _: on_focus_change(None),
+        )
+        return with_year_context_menu(page, button, location, on_changed)
 
     return ft.Row(
         controls=[
             ft.Container(
-                subheading(profile, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS, tooltip=profile),
+                ft.Row(
+                    controls=[
+                        profile_mark(profile, appearances),
+                        subheading(
+                            profile, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS, tooltip=profile, expand=True
+                        ),
+                    ],
+                ),
                 width=PROFILE_LABEL_WIDTH,
             ),
             ft.Row([year_button(year) for year in years], wrap=True, expand=True),
-            build_profile_menu(page, profile, years, on_changed),
+            build_profile_menu(page, profile, years, appearances, on_changed),
         ],
-        vertical_alignment=ft.CrossAxisAlignment.START,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
 
@@ -234,7 +311,11 @@ def _seed_hint(location: db.DbLocation) -> str:
 
 
 def _show_create_dialog(
-    page: ft.Page, on_create: StartCallback, profiles: list[str], default_profile: str | None
+    page: ft.Page,
+    on_create: StartCallback,
+    profiles: list[str],
+    default_profile: str | None,
+    appearances: Appearances,
 ) -> None:
     """Shows the dialog to pick a year and an existing or new profile, then starts the app with it.
 
@@ -243,6 +324,7 @@ def _show_create_dialog(
         on_create (Callable[[int, str], None]): Called with the chosen year and profile.
         profiles (list[str]): The existing profiles, offered in the picker.
         default_profile (str | None): The profile preselected in the picker, if it exists.
+        appearances (dict[str, `:class:ProfileAppearance`]): The profiles' marks, shown in the picker.
     """
     logger.info("Called '_show_create_dialog'")
 
@@ -323,7 +405,12 @@ def _show_create_dialog(
     profile_picker = ft.Dropdown(
         label="Profile",
         options=[
-            *(ft.DropdownOption(key=profile, text=profile) for profile in profiles),
+            *(
+                ft.DropdownOption(
+                    key=profile, text=profile, leading_icon=profile_mark(profile, appearances, PICKER_MARK_RADIUS)
+                )
+                for profile in profiles
+            ),
             ft.DropdownOption(key=NEW_PROFILE_KEY, text="New profile…"),
         ],
         value=default_profile if default_profile in profiles else NEW_PROFILE_KEY,

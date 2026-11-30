@@ -14,6 +14,7 @@ from ui.inbox import review_inbox, sync_lookups_for_phone
 from ui.income import income_view
 from ui.lock import lock_screen
 from ui.portfolio import portfolio_view
+from ui.profile_mark import build_open_profile_badge
 from ui.settings import settings_view
 from ui.transfers import transfers_view
 from ui.typography import FONT_ASSET, FONT_FAMILY, build_theme
@@ -111,6 +112,8 @@ def startup_layout(page: ft.Page) -> None:
     side_menu = ft.NavigationRail(
         selected_index=0,
         label_type=ft.NavigationRailLabelType.ALL,
+        # the open profile's mark and year; clicking it switches year/profile, like Settings does
+        leading=build_open_profile_badge(page, go_to_welcome),
         destinations=[
             ft.NavigationRailDestination(icon=ft.Icons.HOME, label="Home"),
             ft.NavigationRailDestination(icon=ft.Icons.CREDIT_CARD_OUTLINED, label="Expenses"),

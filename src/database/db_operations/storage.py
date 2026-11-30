@@ -9,7 +9,7 @@ from pathlib import Path
 from _helpers.constants import APP_DIRECTORY, ARCHIVE_DIRECTORY_NAME, ARCHIVE_TIMESTAMP_FORMAT
 from _helpers.formatting import validate_profile_name
 
-from .config import get_last_selection, set_last_selection
+from .config import delete_profile_appearance, get_last_selection, rename_profile_appearance, set_last_selection
 from .generic import DbLocation, find_existing_profile, get_db_path, list_year_profile_pairs, parse_db_file_name
 
 logger = getLogger("financial_tracker")
@@ -88,6 +88,7 @@ def rename_profile(old: str, new: str) -> str:
     last_selection = get_last_selection()
     if last_selection is not None and last_selection[1].casefold() == old.casefold():
         set_last_selection(last_selection[0], new)
+    rename_profile_appearance(old, new)
 
     logger.debug(f"Renamed profile '{old}' to '{new}' for years {years}.")
     return new
@@ -139,6 +140,8 @@ def delete_locations(locations: list[DbLocation]) -> None:
 
     for path in paths:
         path.unlink()
+    for profile in {location.profile for location in locations}:
+        _forget_profile_if_gone(profile)
 
     logger.debug(f"Deleted {[path.name for path in paths]}.")
 
@@ -151,6 +154,15 @@ def _check_all_exist(paths: list[Path]) -> None:
     missing = [path.name for path in paths if not path.exists()]
     if missing:
         raise ValueError(f"No database file found for {', '.join(missing)}.")
+
+
+def _forget_profile_if_gone(profile: str) -> None:
+    """Forgets a profile's chosen icon/color once it has no database file left, active or archived."""
+    key = profile.casefold()
+    remaining = [p for _, p in list_year_profile_pairs()] + [item.location.profile for item in list_archived()]
+    if all(other.casefold() != key for other in remaining):
+        delete_profile_appearance(profile)
+        logger.debug(f"Profile '{profile}' has no data left; forgot its appearance.")
 
 
 def list_archived() -> list[ArchivedItem]:
@@ -222,6 +234,7 @@ def delete_archived(item: ArchivedItem) -> None:
 
     item.path.unlink()
     _remove_if_empty(item.path.parent)
+    _forget_profile_if_gone(item.location.profile)
 
     logger.debug(f"Deleted archived '{item.path}'.")
 

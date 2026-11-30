@@ -12,6 +12,7 @@ import database as db
 from _helpers.constants import APP_DIRECTORY, MONTHS
 
 from .common import show_alert, show_confirm_dialog
+from .profile_mark import Appearances, show_appearance_dialog
 from .typography import caption
 
 logger = getLogger("financial_tracker")
@@ -37,14 +38,17 @@ def _apply(page: ft.Page, action: Callable[[], object], on_changed: OnChanged, f
     on_changed()
 
 
-def build_profile_menu(page: ft.Page, profile: str, years: list[int], on_changed: OnChanged) -> ft.Control:
-    """Builds the ⋮ menu at the end of a profile's row: rename, archive or delete the whole profile.
+def build_profile_menu(
+    page: ft.Page, profile: str, years: list[int], appearances: Appearances, on_changed: OnChanged
+) -> ft.Control:
+    """Builds the ⋮ menu at the end of a profile's row: its icon and colour, or rename/archive/delete it whole.
 
     Args:
         page (ft.Page): The flet `Page` object.
         profile (str): The profile, as spelled on disk.
         years (list[int]): Every year the profile has data for.
-        on_changed (Callable[[], None]): Called after the files have changed.
+        appearances (dict[str, `:class:ProfileAppearance`]): As returned by `db.fetch_profile_appearances()`.
+        on_changed (Callable[[], None]): Called after the files or the profile's appearance have changed.
     """
     locations = [db.DbLocation(year, profile) for year in years]
     span = f"{len(years)} year" if len(years) == 1 else f"{len(years)} years"
@@ -53,6 +57,11 @@ def build_profile_menu(page: ft.Page, profile: str, years: list[int], on_changed
         icon=ft.Icons.MORE_VERT,
         tooltip=f"Manage '{profile}'",
         items=[
+            ft.PopupMenuItem(
+                "Icon and colour…",
+                icon=ft.Icons.PALETTE,
+                on_click=lambda _: show_appearance_dialog(page, profile, appearances, on_changed),
+            ),
             ft.PopupMenuItem(
                 "Rename profile…",
                 icon=ft.Icons.EDIT,
@@ -93,14 +102,7 @@ def with_year_context_menu(
     label = _label(location)
     actions: list[Callable[[], None]] = [
         lambda: confirm_archive(page, [location], label, on_changed),
-        lambda: show_typed_delete_dialog(
-            page,
-            f"Delete {label}?",
-            f"This permanently deletes {label}. It can't be undone.",
-            location.profile,
-            lambda: db.delete_locations([location]),
-            on_changed,
-        ),
+        lambda: confirm_delete_year(page, location, on_changed),
     ]
 
     def handle_select(e: ft.ContextMenuSelectEvent) -> None:
@@ -115,6 +117,25 @@ def with_year_context_menu(
             ft.PopupMenuItem(f"Delete {label}…", icon=ft.Icons.DELETE_FOREVER),
         ],
         on_select=handle_select,
+    )
+
+
+def confirm_delete_year(page: ft.Page, location: db.DbLocation, on_changed: OnChanged) -> None:
+    """Asks to type the profile name, then permanently deletes one year of it.
+
+    Args:
+        page (ft.Page): The flet `Page` object.
+        location (`:class:DbLocation`): The year/profile to delete.
+        on_changed (Callable[[], None]): Called after the files have changed.
+    """
+    label = _label(location)
+    show_typed_delete_dialog(
+        page,
+        f"Delete {label}?",
+        f"This permanently deletes {label}. It can't be undone.",
+        location.profile,
+        lambda: db.delete_locations([location]),
+        on_changed,
     )
 
 

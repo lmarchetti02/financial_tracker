@@ -17,6 +17,7 @@ from .db_operations import ExpensesSortingConfig as ExpensesSortingConfig
 from .db_operations import IncomesSortingConfig as IncomesSortingConfig
 from .db_operations import LookupKind as LookupKind
 from .db_operations import LookupOption as LookupOption
+from .db_operations import ProfileAppearance as ProfileAppearance
 from .db_operations import SortingConfig as SortingConfig
 from .db_operations import TransfersSortingConfig as TransfersSortingConfig
 from .db_operations import WhichDb as WhichDb
@@ -37,6 +38,7 @@ from .db_operations import delete_holding as delete_holding
 from .db_operations import delete_locations as delete_locations
 from .db_operations import delete_lookup_option as delete_lookup_option
 from .db_operations import delete_previous_year_end_balance as delete_previous_year_end_balance
+from .db_operations import delete_profile_appearance as delete_profile_appearance
 from .db_operations import edit_item as edit_item
 from .db_operations import fetch_account_balances as fetch_account_balances
 from .db_operations import fetch_account_definitions as fetch_account_definitions
@@ -59,6 +61,7 @@ from .db_operations import fetch_lookup_options as fetch_lookup_options
 from .db_operations import fetch_net_worth_components as fetch_net_worth_components
 from .db_operations import fetch_previous_year_end_balances as fetch_previous_year_end_balances
 from .db_operations import fetch_previous_year_end_net_worth_components as fetch_previous_year_end_net_worth_components
+from .db_operations import fetch_profile_appearances as fetch_profile_appearances
 from .db_operations import fetch_profit_income_ids as fetch_profit_income_ids
 from .db_operations import fetch_region_allocations as fetch_region_allocations
 from .db_operations import fetch_regions as fetch_regions
@@ -84,6 +87,7 @@ from .db_operations import refresh_holding_price as refresh_holding_price
 from .db_operations import remove_item as remove_item
 from .db_operations import rename_lookup_option as rename_lookup_option
 from .db_operations import rename_profile as rename_profile
+from .db_operations import rename_profile_appearance as rename_profile_appearance
 from .db_operations import restore_archived as restore_archived
 from .db_operations import save_account_opening_balance as save_account_opening_balance
 from .db_operations import save_balance as save_balance
@@ -94,6 +98,7 @@ from .db_operations import seed_accounts_for_new_year as seed_accounts_for_new_y
 from .db_operations import set_account_is_card as set_account_is_card
 from .db_operations import set_app_password as set_app_password
 from .db_operations import set_last_selection as set_last_selection
+from .db_operations import set_profile_appearance as set_profile_appearance
 from .db_operations import set_theme_preference as set_theme_preference
 from .db_operations import sync_expense_accounts as sync_expense_accounts
 from .db_operations import sync_transfer_accounts as sync_transfer_accounts

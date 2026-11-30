@@ -7,7 +7,7 @@ import flet as ft
 
 import database as db
 
-from .common import build_title_header
+from .common import build_theme_toggle, build_title_header
 
 logger = getLogger("financial_tracker")
 
@@ -63,7 +63,7 @@ def lock_screen(page: ft.Page, on_unlock: Callable[[], None]) -> None:
 
     layout = ft.Column(
         controls=[
-            build_title_header(),
+            build_title_header(build_theme_toggle(page)),
             # password prompt, centered in the space below the title bar
             ft.Container(
                 content=ft.Column(

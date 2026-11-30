@@ -80,3 +80,21 @@ HOLDING_KIND_COLORS = {
     HoldingKind.CRYPTO: _YELLOW,
     HoldingKind.FIXED_MATURITY_BOND: _AQUA,
 }
+
+# a profile's mark (the filled circle before its name), keyed by the value stored in config.db. The
+# keys are persisted, so rename a color here but never its key. Marks, never text, like the kind colors.
+PROFILE_COLORS = {
+    "blue": _BLUE,
+    "orange": _ORANGE,
+    "aqua": _AQUA,
+    "yellow": _YELLOW,
+    "magenta": _MAGENTA,
+    "green": _GREEN,
+    "violet": _VIOLET,
+    "red": _RED,
+}
+
+# the icon/letter drawn on a profile's mark; yellow is too light for white, so it gets dark ink
+PROFILE_GLYPH_COLOR = ON_ACCENT_COLOR
+PROFILE_GLYPH_DARK_COLOR = CHART_INK
+PROFILE_DARK_GLYPH_KEYS = frozenset({"yellow"})

@@ -10,10 +10,12 @@ import pytest
 from _helpers.constants import ARCHIVE_DIRECTORY_NAME, ARCHIVE_TIMESTAMP_FORMAT
 from database.data_structures.expense import Expense
 from database.db_operations.config import (
+    fetch_profile_appearances,
     get_config_db_path,
     get_last_selection,
     initialize_config_db,
     set_last_selection,
+    set_profile_appearance,
 )
 from database.db_operations.generic import (
     DbLocation,
@@ -155,6 +157,56 @@ class TestRenameProfile:
             rename_profile("Personal", "Family")
 
         assert sorted(list_year_profile_pairs()) == [(YEAR, "Personal"), (YEAR + 1, "Personal")]
+
+
+class TestProfileAppearanceLifecycle:
+    """Tests for how `rename_profile`, `archive_locations` and the deletes keep a profile's appearance."""
+
+    def test_rename_carries_the_appearance(self) -> None:
+        """The renamed profile keeps its icon and color."""
+        make_location(profile="Shared")
+        set_profile_appearance("Shared", "orange", "home")
+
+        rename_profile("Shared", "Family")
+
+        assert set(fetch_profile_appearances()) == {"family"}
+
+    def test_deleting_the_last_year_forgets_it(self) -> None:
+        """A profile with no data left loses its appearance, so a new one by that name starts fresh."""
+        location = make_location(profile="Shared")
+        set_profile_appearance("Shared", "orange", "home")
+
+        delete_locations([location])
+
+        assert fetch_profile_appearances() == {}
+
+    def test_deleting_one_of_several_years_keeps_it(self) -> None:
+        """The profile still exists, so its appearance stays."""
+        location = make_location(YEAR, "Shared")
+        make_location(YEAR + 1, "Shared")
+        set_profile_appearance("Shared", "orange", None)
+
+        delete_locations([location])
+
+        assert set(fetch_profile_appearances()) == {"shared"}
+
+    def test_archiving_keeps_it(self) -> None:
+        """An archived profile can be restored, so its appearance is kept for then."""
+        location = make_location(profile="Shared")
+        set_profile_appearance("Shared", "orange", None)
+
+        archive_locations([location])
+
+        assert set(fetch_profile_appearances()) == {"shared"}
+
+    def test_deleting_the_last_archived_copy_forgets_it(self) -> None:
+        """Once neither active nor archived data is left, the appearance goes too."""
+        archive_locations([make_location(profile="Shared")])
+        set_profile_appearance("Shared", "orange", None)
+
+        delete_archived(list_archived()[0])
+
+        assert fetch_profile_appearances() == {}
 
 
 class TestArchiveLocations:
