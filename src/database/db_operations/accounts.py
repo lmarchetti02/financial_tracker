@@ -478,6 +478,31 @@ def _find_latest_year_with_accounts(before_year: int, profile: str) -> int | Non
     return None
 
 
+def preview_account_seed(location: DbLocation) -> tuple[int, int] | None:
+    """Previews what `seed_accounts_for_new_year` would copy into a not-yet-created `location`.
+
+    Only the source year's database is read: `location`'s own file is never opened, since
+    connecting to it would create it.
+
+    Args:
+        location (`:class:DbLocation`): The new year/profile about to be created.
+
+    Returns:
+        tuple[int, int] | None: The `(source_year, account_count)` that would be copied, or `None`
+            if no earlier year of the same profile has any accounts.
+    """
+    logger.info("Called 'preview_account_seed'")
+
+    latest_year = _find_latest_year_with_accounts(location.year, location.profile)
+    if latest_year is None:
+        return None
+
+    account_count = len(fetch_account_definitions(replace(location, year=latest_year)))
+    logger.debug(f"Seeding {location} would copy {account_count} accounts from {latest_year}.")
+
+    return latest_year, account_count
+
+
 def seed_accounts_for_new_year(location: DbLocation) -> None:
     """Copies the account definitions from the most recent prior year, if `location` has none yet.
 

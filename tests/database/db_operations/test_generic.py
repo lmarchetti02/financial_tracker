@@ -1,6 +1,7 @@
 """Unit tests for `database.db_operations.generic`."""
 
 import sqlite3 as sq
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -20,10 +21,12 @@ from database.db_operations.generic import (
     fetch_monthly_totals,
     fetch_monthly_totals_by,
     fetch_rows,
+    find_existing_profile,
     get_db_path,
     initialize_db,
     list_profiles,
     list_year_profile_pairs,
+    parse_db_file_name,
     remove_item,
 )
 
@@ -99,6 +102,24 @@ class TestListYearProfilePairs:
         assert sorted(list_year_profile_pairs()) == [(YEAR, DEFAULT_PROFILE_NAME), (YEAR + 1, DEFAULT_PROFILE_NAME)]
 
 
+class TestParseDbFileName:
+    """Tests for `parse_db_file_name`."""
+
+    def test_round_trips_get_db_path(self) -> None:
+        """A path built by `get_db_path` parses back to the same location."""
+        location = DbLocation(YEAR, "Shared")
+
+        assert parse_db_file_name(get_db_path(location)) == location
+
+    def test_keeps_underscores_inside_the_profile(self) -> None:
+        """Only the leading year and trailing `_data` are split off, so `_` stays in the profile."""
+        assert parse_db_file_name(Path(f"{YEAR}_my_profile_data.db")) == DbLocation(YEAR, "my_profile")
+
+    def test_is_none_for_an_unrelated_file(self) -> None:
+        """A file not following the `{year}_{profile}_data.db` pattern isn't a database location."""
+        assert parse_db_file_name(Path("config.db")) is None
+
+
 class TestListProfiles:
     """Tests for `list_profiles`."""
 
@@ -125,6 +146,32 @@ class TestListProfiles:
         initialize_db(DbLocation(YEAR, "Personal"), WhichDb.EXPENSES)
 
         assert list_profiles() == ["Personal", "Shared"]
+
+
+class TestFindExistingProfile:
+    """Tests for `find_existing_profile`."""
+
+    def test_is_none_when_no_database_exists(self) -> None:
+        """With no yearly database at all, no name can match a profile."""
+        assert find_existing_profile("Personal") is None
+
+    def test_returns_the_on_disk_spelling_for_a_different_case(self) -> None:
+        """A name differing only by case resolves to the profile's spelling on disk."""
+        initialize_db(DbLocation(YEAR, "Personal"), WhichDb.EXPENSES)
+
+        assert find_existing_profile("pERSONAL") == "Personal"
+
+    def test_returns_an_exact_match_unchanged(self) -> None:
+        """A name already spelled as on disk comes back as-is."""
+        initialize_db(DbLocation(YEAR, "Shared"), WhichDb.EXPENSES)
+
+        assert find_existing_profile("Shared") == "Shared"
+
+    def test_is_none_for_an_unknown_profile(self) -> None:
+        """A name matching no existing profile, in any case, is reported as new."""
+        initialize_db(DbLocation(YEAR, "Personal"), WhichDb.EXPENSES)
+
+        assert find_existing_profile("Shared") is None
 
 
 class TestFetchRows:

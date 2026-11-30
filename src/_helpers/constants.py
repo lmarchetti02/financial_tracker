@@ -15,6 +15,12 @@ HOLDING_REGION_ALLOCATIONS_DB_NAME = "holding_region_allocations"
 HOLDING_KIND_TARGETS_DB_NAME = "holding_kind_targets"
 CONFIG_DB_NAME = "config"
 
+# archived yearly databases are moved into `APP_DIRECTORY / ARCHIVE_DIRECTORY_NAME / <timestamp>/`,
+# one timestamped folder per archive action, keeping their original file names so restoring by hand
+# is just dragging a file back; the timestamp avoids `:`, which Finder shows as `/`
+ARCHIVE_DIRECTORY_NAME = "Archive"
+ARCHIVE_TIMESTAMP_FORMAT = "%Y-%m-%d %H-%M-%S"
+
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 # system-reserved category/source/kind values: `transfers.py` hardcodes these to auto-generate a

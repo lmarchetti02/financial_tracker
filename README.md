@@ -213,6 +213,23 @@ sqlite3 ~/Library/Application\ Support/Financial\ Tracker/config.db \
   "DELETE FROM preferences WHERE key IN ('password_hash', 'password_salt');"
 ```
 
+## Managing your data
+
+The welcome page can rename, archive and delete your data:
+
+- **Rename a profile** — the ⋮ menu at the end of its row. Every year is renamed together.
+- **Archive** — the ⋮ menu (whole profile) or right-click a year. Archived data disappears from the
+  app but is kept in the `Archive` folder inside the data folder, and can be brought back from
+  **Archived** at the bottom of the welcome page.
+- **Delete** — same menus. It's permanent, so you have to type the profile name to confirm.
+
+**Back up all data** (on the welcome page, and in **Settings → Maintenance**) saves the whole data
+folder — every year, every profile, the settings (`config.db`) and the archive — into one zip file.
+To restore a backup, quit the app, unzip it, and replace
+`~/Library/Application Support/Financial Tracker/` with the unzipped `Financial Tracker` folder
+(**Show data folder** opens it in Finder). To restore a single year by hand, drag its
+`{year}_{profile}_data.db` file back into that folder.
+
 ## Install as macOS app
 
 See [Flet](https://flet.dev/docs/publish/macos/) for the prerequisite, then run:

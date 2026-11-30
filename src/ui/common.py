@@ -10,7 +10,7 @@ import database as db
 from _helpers.constants import INBOX_NO_CARD_CHOICE
 
 from .colors import EDIT_MODE_COLOR, ON_ACCENT_COLOR
-from .typography import HEADING_TEXT_STYLE, SECTION_SIZE, page_title
+from .typography import HEADING_TEXT_STYLE, caption, page_title
 
 # Flet's date pickers have no first-day-of-week option: Flutter takes it from the locale, and the
 # app's default `en_US` starts weeks on Sunday. `en_GB` keeps English labels but starts on Monday.
@@ -189,21 +189,20 @@ def build_styled_data_table(
     return DataTable2(columns=columns, rows=rows, **styling)  # type: ignore
 
 
-def build_title_header(page: ft.Page) -> list[ft.Control]:
-    """Builds the app-title block shared by the lock screen and the welcome page.
-
-    Args:
-        page (ft.Page): The page object. Its height must already be known.
+def build_title_header() -> ft.Control:
+    """Builds the compact app-title bar shared by the lock screen and the welcome page.
 
     Returns:
-        list[ft.Control]: The spacers and title texts, to be splatted into a column.
+        ft.Control: The title, byline and a divider, left-aligned, to sit at the top of a column.
     """
-    return [
-        ft.Container(height=page.height * 0.1),  # type: ignore
-        page_title("FINANCIAL TRACKER"),
-        ft.Text("by Luca Marchetti", size=SECTION_SIZE),
-        ft.Container(height=page.height * 0.2),  # type: ignore
-    ]
+    return ft.Column(
+        controls=[
+            page_title("FINANCIAL TRACKER"),
+            caption("by Luca Marchetti", color=None),
+            ft.Divider(),
+        ],
+        spacing=0,
+    )
 
 
 def show_confirm_dialog(

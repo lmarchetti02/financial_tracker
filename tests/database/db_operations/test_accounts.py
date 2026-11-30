@@ -28,6 +28,7 @@ from database.db_operations.accounts import (
     fetch_previous_year_end_net_worth_components,
     get_or_create_debt_credit_account,
     list_card_names_for_phone,
+    preview_account_seed,
     recompute_account_balance,
     recompute_all_debt_credit_balances,
     save_account_opening_balance,
@@ -602,6 +603,48 @@ class TestSeedAccountsForNewYear:
         seed_accounts_for_new_year(LOCATION)
 
         assert [account.name for _, account in fetch_card_accounts(LOCATION)] == ["Visa"]
+
+
+class TestPreviewAccountSeed:
+    """Tests for `preview_account_seed`."""
+
+    def test_is_none_when_no_prior_year_exists(self) -> None:
+        """With no earlier year's database around, there is nothing to copy."""
+        assert preview_account_seed(LOCATION) is None
+
+    def test_reports_the_source_year_and_account_count(self) -> None:
+        """The preview names the prior year the accounts would come from, and how many."""
+        initialize_db(PRIOR_LOCATION, WhichDb.ACCOUNTS)
+        add_item(PRIOR_LOCATION, make_account(name="Checking"))
+        add_item(PRIOR_LOCATION, make_account(name="Savings", kind=AccountKind.EMERGENCY))
+
+        assert preview_account_seed(LOCATION) == (PRIOR_YEAR, 2)
+
+    def test_skips_a_later_year_without_accounts(self) -> None:
+        """A more recent prior year with no accounts falls back to the latest year that has some."""
+        older_location = DbLocation(PRIOR_YEAR - 1)
+        initialize_db(older_location, WhichDb.ACCOUNTS)
+        add_item(older_location, make_account())
+        initialize_db(PRIOR_LOCATION, WhichDb.ACCOUNTS)
+
+        assert preview_account_seed(LOCATION) == (PRIOR_YEAR - 1, 1)
+
+    def test_ignores_other_profiles(self) -> None:
+        """Accounts of a different profile are never offered as a seed source."""
+        shared_prior = DbLocation(PRIOR_YEAR, "Shared")
+        initialize_db(shared_prior, WhichDb.ACCOUNTS)
+        add_item(shared_prior, make_account())
+
+        assert preview_account_seed(LOCATION) is None
+
+    def test_does_not_create_the_target_database(self) -> None:
+        """Previewing a new year/profile must not create its file as a side effect."""
+        initialize_db(PRIOR_LOCATION, WhichDb.ACCOUNTS)
+        add_item(PRIOR_LOCATION, make_account())
+
+        preview_account_seed(LOCATION)
+
+        assert not get_db_path(LOCATION).exists()
 
 
 class TestFetchPreviousYearAccountIds:

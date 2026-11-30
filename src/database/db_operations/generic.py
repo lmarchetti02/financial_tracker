@@ -93,14 +93,25 @@ def list_year_profile_pairs() -> list[tuple[int, str]]:
     if not APP_DIRECTORY.is_dir():
         return []
 
-    pairs = []
-    for path in APP_DIRECTORY.glob("*_data.db"):
-        match = _DB_PATTERN.match(path.stem)
-        if match is None:
-            continue
-        pairs.append((int(match.group(1)), match.group(2)))
+    locations = (parse_db_file_name(path) for path in APP_DIRECTORY.glob("*_data.db"))
+    return [(location.year, location.profile) for location in locations if location is not None]
 
-    return pairs
+
+def parse_db_file_name(path: Path) -> DbLocation | None:
+    """Reads the year/profile back out of a database file named by `get_db_path`.
+
+    Args:
+        path (Path): A database file, e.g. `.../2026_Personal_data.db`.
+
+    Returns:
+        `:class:DbLocation` | None: The year/profile the file belongs to, or `None` if its name
+            doesn't follow the `{year}_{profile}_data.db` pattern.
+    """
+    match = _DB_PATTERN.match(path.stem)
+    if match is None:
+        return None
+
+    return DbLocation(int(match.group(1)), match.group(2))
 
 
 def list_profiles() -> list[str]:
@@ -112,6 +123,24 @@ def list_profiles() -> list[str]:
     logger.info("Called 'list_profiles'")
 
     return sorted({profile for _, profile in list_year_profile_pairs()})
+
+
+def find_existing_profile(name: str) -> str | None:
+    """Finds the existing profile that `name` refers to, ignoring case.
+
+    The app data directory sits on a case-insensitive filesystem, so `personal` and `Personal`
+    open the same database file; this returns the spelling the files actually use.
+
+    Args:
+        name (str): The profile name to look up, e.g. "personal".
+
+    Returns:
+        str | None: The existing profile's name as found on disk, or `None` if no profile matches.
+    """
+    logger.info("Called 'find_existing_profile'")
+
+    folded = name.casefold()
+    return next((profile for profile in list_profiles() if profile.casefold() == folded), None)
 
 
 def fetch_rows(

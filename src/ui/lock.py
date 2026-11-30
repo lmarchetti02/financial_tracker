@@ -52,9 +52,6 @@ def lock_screen(page: ft.Page, on_unlock: Callable[[], None]) -> None:
         password_field.error_text = f"Wrong password. {remaining} attempt(s) left."
         page.update()
 
-    if page.height is None:
-        raise RuntimeError("Cannot retrieve page height.")
-
     password_field = ft.TextField(
         label="Password",
         password=True,
@@ -66,14 +63,18 @@ def lock_screen(page: ft.Page, on_unlock: Callable[[], None]) -> None:
 
     layout = ft.Column(
         controls=[
-            # title
-            *build_title_header(page),
-            # password prompt
-            password_field,
-            ft.Button("Unlock", on_click=unlock),
+            build_title_header(),
+            # password prompt, centered in the space below the title bar
+            ft.Container(
+                content=ft.Column(
+                    controls=[password_field, ft.Button("Unlock", on_click=unlock)],
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    tight=True,
+                ),
+                alignment=ft.Alignment.CENTER,
+                expand=True,
+            ),
         ],
-        alignment=ft.MainAxisAlignment.START,
-        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         expand=True,
     )
 

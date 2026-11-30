@@ -8,6 +8,7 @@ import flet as ft
 import database as db
 
 from ..common import current_db_location, show_alert
+from ..data_management import back_up_all_data, show_data_folder
 from ..inbox import review_inbox, sync_lookups_for_phone
 from .components import panel_title, setting_row, settings_card
 from .lookup_editor import LookupListEditor
@@ -125,7 +126,7 @@ class SettingsView(ft.Row):
         """Builds the 'Maintenance' panel: the cross-year data-repair actions."""
         return self._build_panel(
             "Maintenance",
-            "Repair actions that run across every year and profile.",
+            "Repair and backup actions that run across every year and profile.",
             [
                 setting_row(
                     "Recompute Debt/Credit balances",
@@ -146,6 +147,17 @@ class SettingsView(ft.Row):
                         icon=ft.Icons.PHONE_IPHONE,
                         on_click=self._handle_import_from_phone,
                     ),
+                ),
+                setting_row(
+                    "Back up all data",
+                    "Saves every year, every profile, the settings and the archive into a single zip file. "
+                    "Renaming, archiving and deleting years or profiles is done from the welcome page.",
+                    ft.Button("Back Up", icon=ft.Icons.BACKUP, on_click=self._handle_back_up),
+                ),
+                setting_row(
+                    "Data folder",
+                    "Opens the folder holding the app's data files in Finder.",
+                    ft.Button("Show in Finder", icon=ft.Icons.FOLDER_OPEN, on_click=lambda _: show_data_folder()),
                 ),
             ],
         )
@@ -180,6 +192,12 @@ class SettingsView(ft.Row):
         self._page.theme_mode = mode
         db.set_theme_preference("dark" if mode == ft.ThemeMode.DARK else "light")
         self._page.update()
+
+    async def _handle_back_up(self, _: ft.Event) -> None:
+        """Zips the whole data folder wherever the user picks (`async`, as the save dialog is)."""
+        logger.info("Called '_handle_back_up'")
+
+        await back_up_all_data(self._page)
 
     def _handle_import_from_phone(self, _: ft.Event) -> None:
         """Reviews whatever the iPhone Shortcut captured, on demand.
