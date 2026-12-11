@@ -32,11 +32,11 @@ def make_transfer(**overrides: object) -> Transfer:
 class TestTransfersSortingConfig:
     """Tests for `TransfersSortingConfig`."""
 
-    def test_sorts_by_month(self) -> None:
-        """Column 0 sorts by month in the requested direction."""
+    def test_sorts_by_month_then_day(self) -> None:
+        """Column 0 sorts by month, then day, in the requested direction."""
         config = TransfersSortingConfig(col_id=0, ascending=True)
 
-        assert config.sql_command == "month ASC"
+        assert config.sql_command == "month ASC, day ASC"
 
     def test_sorts_by_amount_descending(self) -> None:
         """Column 6 sorts by amount in the requested direction."""

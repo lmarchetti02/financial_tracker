@@ -18,7 +18,7 @@ class TransfersSortingConfig(SortingConfig):
     """Defines how the transfers are to be sorted."""
 
     def __post_init__(self) -> None:  # noqa: D105
-        self._resolve({0: "month", 6: "amount"})
+        self._resolve({0: "month, day", 6: "amount"})
 
 
 type TSC = TransfersSortingConfig
